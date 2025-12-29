@@ -1,0 +1,16 @@
+product_id,product_name,category,unit_price,is_active
+1,Laptop Dell XPS 13,ELECTRONICS,1299.99,true
+2,iPhone 15 Pro,ELECTRONICS,1199.99,true
+3,Samsung Galaxy S24,ELECTRONICS,999.99,true
+4,Sony WH-1000XM5 Headphones,ELECTRONICS,399.99,true
+5,Apple Watch Series 9,ELECTRONICS,429.99,true
+6,Nike Air Max,CLOTHING,149.99,true
+7,Adidas Ultraboost,CLOTHING,179.99,true
+8,Levi's Jeans,CLOTHING,79.99,true
+9,North Face Jacket,CLOTHING,299.99,true
+10,Patagonia Backpack,CLOTHING,129.99,true
+11,KitchenAid Mixer,HOME,349.99,true
+12,Dyson Vacuum V15,HOME,649.99,true
+13,Instant Pot Duo,HOME,99.99,true
+14,Nespresso Machine,HOME,199.99,true
+15,Air Fryer XL,HOME,129.99,true

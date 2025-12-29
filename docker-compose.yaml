@@ -79,6 +79,7 @@ x-airflow-common:
     - ${AIRFLOW_PROJ_DIR:-.}/logs:/opt/airflow/logs
     - ${AIRFLOW_PROJ_DIR:-.}/config:/opt/airflow/config
     - ${AIRFLOW_PROJ_DIR:-.}/plugins:/opt/airflow/plugins
+    - ${AIRFLOW_PROJ_DIR:-.}/sql:/opt/airflow/sql
     - ${AIRFLOW_PROJ_DIR:-.}/data:/opt/airflow/data
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on:
@@ -335,9 +336,9 @@ services:
         condition: service_completed_successfully
         
         
-  # --------------------------------------------------------------
-  # Python + Pandas
-  # --------------------------------------------------------------
+  
+  
+  
   python-env:
     build:
       context: .
@@ -345,21 +346,5 @@ services:
     container_name: python-env
     volumes:
       - ./src:/app
-
-  # --------------------------------------------------------------
-  # MongoDB
-  # --------------------------------------------------------------
-  mongodb:
-    image: mongo:6.0
-    container_name: mongodb
-    restart: always
-    ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: root
-    volumes:
-      - ./mongo_data:/data/db
-
 volumes:
   postgres-db-volume:
