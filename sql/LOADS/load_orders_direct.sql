@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 COPY INTO RAW.raw_orders (order_id, customer_id, product_id, order_date, 
                           quantity, price, status, source_file)

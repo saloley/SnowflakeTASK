@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 SELECT 
     'raw_orders_stream' AS stream_name,

@@ -1,13 +1,11 @@
-from airflow import DAG
-from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
-from airflow.operators.python import PythonOperator
-from datetime import datetime,timedelta
+from airflow.decorators import dag, task
+from datetime import datetime, timedelta
 import logging
-import os
 
+from paths import SNOWFLAKE_CONN_ID, SQL_PATHS
+from funcs import execute_sql_file
 
-SNOWFLAKE_CONN_ID = 'snowflake_default'
-SQL_DIR = '/opt/airflow/sql'
+logger = logging.getLogger(__name__)
 
 default_args = {
     'owner': 'data_engineer',
@@ -18,69 +16,106 @@ default_args = {
     'retry_delay': timedelta(minutes=5),
 }
 
-def read_sql_file(filename):
 
-    filepath = os.path.join(SQL_DIR, filename)
-    with open(filepath, 'r') as f:
-        return f.read()
-
-with DAG(
+@dag(
     dag_id='dag_initial_load',
     default_args=default_args,
     description='Initial data load from CSV to Snowflake RAW layer',
-    schedule=None, 
+    schedule=None,  
     start_date=datetime(2024, 1, 1),
     catchup=False,
     tags=['snowflake', 'initial_load', 'raw'],
-) as dag:
+)
+def initial_load_dag():
 
+    @task
+    def upload_files_info():
 
-    check_connection = SQLExecuteQueryOperator(
-        task_id='check_snowflake_connection',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('check_connection.sql'),
-    )
-
-  
-    truncate_raw_tables = SQLExecuteQueryOperator(
-        task_id='truncate_raw_tables',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('truncate_raw_tables.sql'),
-    )
-
-    upload_files_info = PythonOperator(
-        task_id='upload_files_info',
-        python_callable=lambda: logging.info(
-            "Files should be uploaded to Snowflake stage using: "
+        logger.info(
+            "Files should be uploaded to Snowflake stage using SnowSQL: "
             "PUT file:///opt/airflow/data/orders.csv @DWH_DB.RAW.DATA_STAGE; "
             "PUT file:///opt/airflow/data/products.csv @DWH_DB.RAW.DATA_STAGE;"
         )
-    )
+        return "Files upload instructions logged"
+    
+    @task
+    def truncate_raw_tables():
 
-    load_orders = SQLExecuteQueryOperator(
-        task_id='load_orders_from_stage',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('load_orders_direct.sql'),
-    )
+        logger.info('Truncating RAW tables')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['truncate_raw']
+        )
+        
+        logger.info('RAW tables truncated')
+        return "RAW tables truncated"
+    
+    @task
+    def load_orders_from_stage():
 
-    load_products = SQLExecuteQueryOperator(
-        task_id='load_products_from_stage',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('load_products_direct.sql'),
-    )
+        logger.info('Loading orders from stage')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['load_orders_direct']
+        )
+        
+        logger.info('Orders loaded successfully')
+        return result
+    
+    @task
+    def load_products_from_stage():
 
-    validate_raw_data = SQLExecuteQueryOperator(
-        task_id='validate_raw_data',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('validate_raw_data.sql'),
-    )
+        logger.info('Loading products from stage')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['load_products_direct']
+        )
+        
+        logger.info('Products loaded successfully')
+        return result
+    
+    @task
+    def validate_raw_data(orders_result, products_result):
 
-    log_success = SQLExecuteQueryOperator(
-        task_id='log_initial_load_success',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('log_initial_load.sql'),
-    )
+        logger.info('Validating loaded data')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['validate_raw']
+        )
+        
+        logger.info(f'Validation complete: {result}')
+        return result
+    
+    @task
+    def log_initial_load_success(validation_result):
 
-    check_connection >> truncate_raw_tables >> upload_files_info
-    upload_files_info >> [load_orders, load_products]
-    [load_orders, load_products] >> validate_raw_data >> log_success
+        logger.info('Logging initial load to audit')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['log_initial_load']
+        )
+        
+        logger.info('Initial load logged to audit')
+        return "Initial load completed successfully"
+    
+
+    upload_info = upload_files_info()
+    truncate = truncate_raw_tables()
+    
+    orders = load_orders_from_stage()
+    products = load_products_from_stage()
+    
+    validation = validate_raw_data(orders, products)
+    log_success = log_initial_load_success(validation)
+    
+ 
+    upload_info >> truncate >> [orders, products] >> validation >> log_success
+
+
+
+dag_instance = initial_load_dag()

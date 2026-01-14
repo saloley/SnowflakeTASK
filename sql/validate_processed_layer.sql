@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 SELECT 
     'stg_orders' AS table_name,

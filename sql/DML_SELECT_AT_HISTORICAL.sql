@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 INSERT INTO PROCESSED.stg_orders 
 (order_id, customer_id, product_id, order_date, quantity, price, total_amount, status, is_valid)

@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 CREATE TABLE IF NOT EXISTS MART.mart_sales_snapshots (
     snapshot_date DATE,

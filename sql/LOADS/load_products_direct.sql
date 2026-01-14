@@ -1,5 +1,3 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 
 COPY INTO RAW.raw_products (product_id, product_name, category, 
                             unit_price, is_active, source_file)

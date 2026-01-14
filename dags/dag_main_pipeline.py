@@ -1,14 +1,11 @@
+from airflow.decorators import dag, task
+from datetime import datetime, timedelta
+import logging
 
+from paths import SNOWFLAKE_CONN_ID, SQL_PATHS
+from funcs import execute_sql_file
 
-from airflow import DAG
-from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
-from airflow.operators.empty import EmptyOperator
-from datetime import datetime,timedelta
-import os
-
-
-SNOWFLAKE_CONN_ID = 'snowflake_default'
-SQL_DIR = '/opt/airflow/sql'
+logger = logging.getLogger(__name__)
 
 default_args = {
     'owner': 'data_engineer',
@@ -19,113 +16,154 @@ default_args = {
     'retry_delay': timedelta(minutes=2),
 }
 
-def read_sql_file(filename):
 
-    filepath = os.path.join(SQL_DIR, filename)
-    with open(filepath, 'r') as f:
-        return f.read()
-
-with DAG(
+@dag(
     dag_id='dag_main_etl_pipeline',
     default_args=default_args,
-    description='Main ETL pipeline: Stage1 -> Stage2 -> Stage3',
+    description='Main ETL pipeline: RAW -> PROCESSED -> MART',
     schedule='0 */6 * * *', 
     start_date=datetime(2024, 1, 1),
     catchup=False,
     tags=['snowflake', 'etl', 'pipeline', 'production'],
-) as dag:
+)
+def main_pipeline_dag():
+
+    @task
+    def check_streams_for_data():
+
+        logger.info('Checking streams for new data')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['check_streams']
+        )
+        
+        logger.info(f'Streams checked: {len(result)} streams')
+        return result
+    
+
+    @task
+    def process_orders_raw_to_stg(streams_check):
+        
+        logger.info('Processing orders: RAW -> PROCESSED')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['process_orders']
+        )
+        
+        logger.info('Orders processed successfully')
+        return result
+    
+    @task
+    def process_products_raw_to_stg(streams_check):
+
+        logger.info('Processing products: RAW -> PROCESSED')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['process_products']
+        )
+        
+        logger.info('Products processed successfully')
+        return result
+    
+    @task
+    def validate_processed_layer(orders_result, products_result):
+
+        logger.info('Validating PROCESSED layer')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['validate_processed']
+        )
+        
+        logger.info(f'Validation complete: {result}')
+        return result
+    
+
+    @task
+    def build_sales_mart(validation_result):
+
+        logger.info('Building sales mart: PROCESSED -> MART')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['build_mart']
+        )
+        
+        logger.info('Sales mart built successfully')
+        return result
+    
+    @task
+    def validate_mart_layer(mart_result):
+
+        logger.info('Validating MART layer')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['validate_mart']
+        )
+        
+        logger.info(f'Validation complete: {result}')
+        return result
+    
+
+    @task
+    def check_audit_logs(mart_validation):
+
+        logger.info('Checking audit logs')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['check_audit']
+        )
+        
+        logger.info(f'Audit logs reviewed: {len(result)} entries')
+        return result
+    
+    @task
+    def log_pipeline_completion(audit_check):
+
+        logger.info('Logging pipeline completion')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['log_completion']
+        )
+        
+        logger.info('Pipeline completion logged')
+        return result
+    
+    @task
+    def create_daily_snapshot(completion_log):
+
+        logger.info('Creating daily snapshot')
+        
+        result = execute_sql_file(
+            conn_id=SNOWFLAKE_CONN_ID,
+            sql_file_path=SQL_PATHS['create_snapshot']
+        )
+        
+        logger.info('Daily snapshot created')
+        return "Pipeline completed successfully"
+    
+
+    streams_check = check_streams_for_data()
+    
+
+    orders_processed = process_orders_raw_to_stg(streams_check)
+    products_processed = process_products_raw_to_stg(streams_check)
+    
+    processed_validation = validate_processed_layer(orders_processed, products_processed)
+    
+
+    mart_built = build_sales_mart(processed_validation)
+    mart_validation = validate_mart_layer(mart_built)
+
+    audit_check = check_audit_logs(mart_validation)
+    completion = log_pipeline_completion(audit_check)
+    snapshot = create_daily_snapshot(completion)
 
 
-    start_pipeline = EmptyOperator(
-        task_id='start_etl_pipeline',
-    )
-
-    check_connection = SQLExecuteQueryOperator(
-        task_id='check_snowflake_connection',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('check_connection.sql'),
-    )
-
-    check_streams = SQLExecuteQueryOperator(
-        task_id='check_streams_for_new_data',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('check_streams.sql'),
-    )
-
-
-    process_raw_to_stg_start = EmptyOperator(
-        task_id='process_raw_to_stg_start',
-    )
-
-    process_orders_raw_to_stg = SQLExecuteQueryOperator(
-        task_id='process_orders_raw_to_stg',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('process_orders_direct.sql'),
-    )
-
-    process_products_raw_to_stg = SQLExecuteQueryOperator(
-        task_id='process_products_raw_to_stg',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('process_products_direct.sql'),
-    )
-
-    validate_processed_layer = SQLExecuteQueryOperator(
-        task_id='validate_processed_layer',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('validate_processed_layer.sql'),
-    )
-
-
-    process_stg_to_mart_start = EmptyOperator(
-        task_id='process_stg_to_mart_start',
-    )
-
-    build_sales_mart = SQLExecuteQueryOperator(
-        task_id='build_sales_mart',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('build_mart_direct.sql'),
-    )
-
-    validate_mart_layer = SQLExecuteQueryOperator(
-        task_id='validate_mart_layer',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('validate_mart_layer.sql'),
-    )
-
-
-
-    check_audit_logs = SQLExecuteQueryOperator(
-        task_id='check_audit_logs',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('check_audit_logs.sql'),
-    )
-
-    log_pipeline_completion = SQLExecuteQueryOperator(
-        task_id='log_pipeline_completion',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('log_pipeline_completion.sql'),
-    )
-
-    create_daily_snapshot = SQLExecuteQueryOperator(
-        task_id='create_daily_snapshot',
-        conn_id=SNOWFLAKE_CONN_ID,
-        sql=read_sql_file('create_daily_snapshot.sql'),
-    )
-
-    end_pipeline = EmptyOperator(
-        task_id='end_etl_pipeline',
-    )
-
-
-    start_pipeline >> check_connection >> check_streams >> process_raw_to_stg_start
-
-
-    process_raw_to_stg_start >> [process_orders_raw_to_stg, process_products_raw_to_stg]
-    [process_orders_raw_to_stg, process_products_raw_to_stg] >> validate_processed_layer
-
-
-    validate_processed_layer >> process_stg_to_mart_start >> build_sales_mart
-    build_sales_mart >> validate_mart_layer
-
-    validate_mart_layer >> check_audit_logs >> log_pipeline_completion
-    log_pipeline_completion >> create_daily_snapshot >> end_pipeline
+dag_instance = main_pipeline_dag()

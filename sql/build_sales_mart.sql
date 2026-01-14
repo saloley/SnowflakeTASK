@@ -1,3 +1,1 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 CALL MART.build_sales_mart();

@@ -1,3 +1,1 @@
-USE DATABASE DWH_DB;
-USE WAREHOUSE DWH_WH;
 CALL RAW.load_products_from_stage('@DWH_DB.RAW.DATA_STAGE');

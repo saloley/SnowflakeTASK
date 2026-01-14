@@ -76,18 +76,3 @@ SHOW ROW ACCESS POLICIES IN SCHEMA MART;
 
 
 DESCRIBE TABLE MART.mart_sales;
-
--- Примеры запросов для проверки RLS:
--- (выполнить под разными пользователями)
-
--- Как ADMIN (видит всё)
--- SELECT * FROM MART.vw_sales_secure;
-
--- Как USER1 (видит только customer_id 101, 102)
--- SELECT * FROM MART.vw_sales_secure;
-
--- Как USER2 (видит только customer_id 103)
--- SELECT * FROM MART.vw_sales_secure;
-
--- Проверка summary view (тоже с RLS)
--- SELECT * FROM MART.vw_sales_summary;
